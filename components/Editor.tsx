@@ -77,7 +77,8 @@ export default function Editor({ title, initial, tags, isNew, placeholder }: Pro
   const save = () =>
     start(async () => {
       setError("");
-      const r = await saveDoc({ title, content: editor.getJSON(), tags: tagStr, summary });
+      // ProseMirror 의 attrs 는 프로토타입 없는 객체라 서버 액션으로 그대로 넘길 수 없어 문자열로 보낸다.
+      const r = await saveDoc({ title, content: JSON.stringify(editor.getJSON()), tags: tagStr, summary });
       if (r?.error) return setError(r.error);
       router.push(wikiHref(title));
       router.refresh();

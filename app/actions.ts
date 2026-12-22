@@ -21,9 +21,12 @@ export async function setNickname(_: any, fd: FormData) {
   if (nick.length < min || nick.length > max) return { error: `닉네임은 ${min}~${max}자로 정해주세요.` };
   if (/[<>\/\\]/.test(nick)) return { error: "사용할 수 없는 문자가 있어요." };
   try {
-    await db()`UPDATE users SET nickname = ${nick} WHERE id = ${me.id}`;
-  } catch {
-    return { error: "이미 사용 중인 닉네임이에요." };
+    const saved = await db()`UPDATE users SET nickname = ${nick} WHERE id = ${me.id} RETURNING id`;
+    if (!saved.length) return { error: "계정 정보를 찾지 못했어요. 다시 로그인해 주세요." };
+  } catch (e: any) {
+    if (e?.code === "23505") return { error: "이미 사용 중인 닉네임이에요." };
+    console.error("setNickname", e);
+    return { error: "닉네임을 저장하지 못했어요. 잠시 후 다시 시도해 주세요." };
   }
   revalidatePath("/", "layout");
   redirect("/");
@@ -34,13 +37,14 @@ export async function goToDoc(fd: FormData) {
   if (t) redirect(wikiHref(t) + "/edit");
 }
 
-export async function saveDoc(input: { title: string; content: any; tags: string; summary: string }) {
+export async function saveDoc(input: { title: string; content: string; tags: string; summary: string }) {
   const me = await getMe();
   if (!me) return { error: "로그인이 필요해요." };
   if (!me.nickname) return { error: "먼저 닉네임을 설정해 주세요." };
   const title = cleanTitle(input.title);
   if (!title) return { error: "문서 제목이 올바르지 않아요." };
-  const content = input.content;
+  let content: any;
+  try { content = JSON.parse(input.content); } catch { return { error: "내용이 올바르지 않아요." }; }
   if (!content || content.type !== "doc") return { error: "내용이 올바르지 않아요." };
   const body = toPlain(content);
   const tags = parseTags(input.tags);
